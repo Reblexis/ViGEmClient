@@ -159,7 +159,7 @@ static DWORD WINAPI vigem_internal_ds4_output_report_pickup_handler(LPVOID Param
 {
 	const auto pClient = static_cast<PVIGEM_CLIENT>(Parameter);
 	DS4_AWAIT_OUTPUT await;
-	DEVICE_IO_CONTROL_BEGIN;
+	DEVICE_IO_CONTROL_BEGIN(pClient);
 
 	// Abort event first so that in the case both are signaled at once, the result will be for the abort event
 	const HANDLE waitEvents[] =
@@ -399,6 +399,9 @@ VIGEM_ERROR vigem_connect(PVIGEM_CLIENT vigem)
 		// wait for result
 		if (GetOverlappedResult(vigem->hBusDevice, &lOverlapped, &transferred, TRUE) != 0)
 		{
+			// Create reusable event handle to prevent handle exhaustion on frequent updates
+			vigem->hReusableOverlappedEvent = CreateEvent(nullptr, FALSE, FALSE, nullptr);
+			
 			vigem->hDS4OutputReportPickupThread = CreateThread(
 				nullptr,
 				0,
@@ -447,6 +450,13 @@ void vigem_disconnect(PVIGEM_CLIENT vigem)
 
 		CloseHandle(vigem->hBusDevice);
 		vigem->hBusDevice = INVALID_HANDLE_VALUE;
+	}
+
+	// Clean up reusable event handle
+	if (vigem->hReusableOverlappedEvent)
+	{
+		CloseHandle(vigem->hReusableOverlappedEvent);
+		vigem->hReusableOverlappedEvent = nullptr;
 	}
 
 	RtlZeroMemory(vigem, sizeof(VIGEM_CLIENT));
@@ -713,7 +723,7 @@ VIGEM_ERROR vigem_target_remove(PVIGEM_CLIENT vigem, PVIGEM_TARGET target)
 		return VIGEM_ERROR_TARGET_NOT_PLUGGED_IN;
 
 	VIGEM_UNPLUG_TARGET unplug;
-	DEVICE_IO_CONTROL_BEGIN;
+	DEVICE_IO_CONTROL_BEGIN(vigem);
 
 	VIGEM_UNPLUG_TARGET_INIT(&unplug, target->SerialNo);
 
@@ -794,7 +804,7 @@ VIGEM_ERROR vigem_target_x360_register_notification(
 		PVIGEM_CLIENT _Client,
 		LPVOID _UserData)
 		{
-			DEVICE_IO_CONTROL_BEGIN;
+			DEVICE_IO_CONTROL_BEGIN(_Client);
 
 			XUSB_REQUEST_NOTIFICATION xrn;
 			XUSB_REQUEST_NOTIFICATION_INIT(&xrn, _Target->SerialNo);
@@ -883,7 +893,7 @@ VIGEM_ERROR vigem_target_ds4_register_notification(
 		PVIGEM_CLIENT _Client,
 		LPVOID _UserData)
 		{
-			DEVICE_IO_CONTROL_BEGIN;
+			DEVICE_IO_CONTROL_BEGIN(_Client);
 
 			DS4_REQUEST_NOTIFICATION ds4rn;
 			DS4_REQUEST_NOTIFICATION_INIT(&ds4rn, _Target->SerialNo);
@@ -991,7 +1001,7 @@ VIGEM_ERROR vigem_target_x360_update(
 	if (target->SerialNo == 0)
 		return VIGEM_ERROR_INVALID_TARGET;
 
-	DEVICE_IO_CONTROL_BEGIN;
+	DEVICE_IO_CONTROL_BEGIN(vigem);
 
 	XUSB_SUBMIT_REPORT xsr;
 	XUSB_SUBMIT_REPORT_INIT(&xsr, target->SerialNo);
@@ -1041,7 +1051,7 @@ VIGEM_ERROR vigem_target_ds4_update(
 	if (target->SerialNo == 0)
 		return VIGEM_ERROR_INVALID_TARGET;
 
-	DEVICE_IO_CONTROL_BEGIN;
+	DEVICE_IO_CONTROL_BEGIN(vigem);
 
 	DS4_SUBMIT_REPORT dsr;
 	DS4_SUBMIT_REPORT_INIT(&dsr, target->SerialNo);
@@ -1091,7 +1101,7 @@ VIGEM_ERROR vigem_target_ds4_update_ex(
 	if (target->SerialNo == 0)
 		return VIGEM_ERROR_INVALID_TARGET;
 
-	DEVICE_IO_CONTROL_BEGIN;
+	DEVICE_IO_CONTROL_BEGIN(vigem);
 
 	DS4_SUBMIT_REPORT_EX dsr;
 	DS4_SUBMIT_REPORT_EX_INIT(&dsr, target->SerialNo);
@@ -1172,7 +1182,7 @@ VIGEM_ERROR vigem_target_x360_get_user_index(
 	if (!index)
 		return VIGEM_ERROR_INVALID_PARAMETER;
 
-	DEVICE_IO_CONTROL_BEGIN;
+	DEVICE_IO_CONTROL_BEGIN(vigem);
 
 	XUSB_GET_USER_INDEX gui;
 	XUSB_GET_USER_INDEX_INIT(&gui, target->SerialNo);

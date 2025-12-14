@@ -40,6 +40,7 @@ typedef struct _VIGEM_CLIENT_T
     HANDLE hDS4OutputReportPickupThread;
     HANDLE hDS4OutputReportPickupThreadAbortEvent;
     PVIGEM_TARGET pTargetsList[VIGEM_TARGETS_MAX];
+    HANDLE hReusableOverlappedEvent;  // Reusable event handle to prevent handle exhaustion
 } VIGEM_CLIENT;
 
 //
@@ -74,11 +75,9 @@ typedef struct _VIGEM_TARGET_T
     BOOLEAN IsDisposing;
 } VIGEM_TARGET;
 
-#define DEVICE_IO_CONTROL_BEGIN	\
+#define DEVICE_IO_CONTROL_BEGIN(vigem_client)	\
 	DWORD transferred = 0; \
 	OVERLAPPED lOverlapped = { 0 }; \
-	lOverlapped.hEvent = CreateEvent(NULL, FALSE, FALSE, NULL)
+	lOverlapped.hEvent = (vigem_client)->hReusableOverlappedEvent
 
-#define DEVICE_IO_CONTROL_END \
-	if (lOverlapped.hEvent) \
-		CloseHandle(lOverlapped.hEvent)
+#define DEVICE_IO_CONTROL_END
